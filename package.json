@@ -8,11 +8,13 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "validate": "vite-node scripts/validate-levels.ts"
+    "validate": "node scripts/run.mjs scripts/validate-levels.ts",
+    "sheet": "node scripts/run.mjs scripts/contact-sheet.ts"
   },
   "devDependencies": {
-    "typescript": "^6.0.3",
-    "vite": "^8.3.4",
-    "vitest": "^5.0.3"
+    "@types/node": "22.19.1",
+    "typescript": "6.0.3",
+    "vite": "8.3.4",
+    "vitest": "5.0.3"
   }
 }

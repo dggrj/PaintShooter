@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { Board } from '../src/engine/board';
 import { Game } from '../src/engine/game';
 import { cornerOffset, laneAt, perimeterLength } from '../src/engine/gun';
-import { DEFAULT_SETTINGS, type Picture } from '../src/engine/types';
+import { DEFAULT_SETTINGS as BASE, type Picture } from '../src/engine/types';
+
+const DEFAULT_SETTINGS = { ...BASE, travel: 'pure' as const };
 
 function pic(rows: string[], legend = 'ABCDEFGHIJKL'): Picture {
   const h = rows.length;

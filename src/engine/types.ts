@@ -43,7 +43,7 @@ export interface GameSettings {
 export const DEFAULT_SETTINGS: GameSettings = {
   colorMode: 'pick',
   trigger: 'manual',
-  travel: 'pure',
+  travel: 'coast',
   burst: 'edge',
   burstCustom: 24,
   fireRate: 0,
