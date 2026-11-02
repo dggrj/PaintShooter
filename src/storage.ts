@@ -15,7 +15,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   ghost: true,
-  ghostOpacity: 0.42,
+  ghostOpacity: 0.5,
   muted: false,
   haptics: true,
   debug: false,

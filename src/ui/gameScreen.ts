@@ -224,7 +224,7 @@ export function gameScreen(pic: Picture): Screen {
         h('span', {}, 'Loaded'),
         h('div', { class: 'swatch selected', style: `background:${pic.palette[cur]}` }),
         h('span', {}, 'Next'),
-        ...game.queue.slice(game.launchActive ? 0 : 1).map((c) => h('div', { class: 'swatch next', style: `background:${pic.palette[c]}` })),
+        ...game.queue.slice(1).map((c) => h('div', { class: 'swatch next', style: `background:${pic.palette[c]}` })),
       );
     } else {
       paletteEl.className = 'palette';

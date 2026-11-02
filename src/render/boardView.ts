@@ -73,6 +73,8 @@ export class BoardView {
   margin = 0;
   /** If set, render at a fixed backing size (video export). */
   fixedSize = 0;
+  /** Device px reserved below the board (e.g. a caption strip). */
+  padBottom = 0;
 
   private ghostLayer: HTMLCanvasElement;
   private paintLayer: HTMLCanvasElement;
@@ -126,13 +128,14 @@ export class BoardView {
     }
     if (this.canvas.width !== this.W) this.canvas.width = this.W;
     if (this.canvas.height !== this.H) this.canvas.height = this.H;
-    const min = Math.min(this.W, this.H);
+    const availH = this.H - this.padBottom;
+    const min = Math.min(this.W, availH);
     this.margin = Math.round(Math.max(18 * this.dpr, Math.min(min * 0.085, 46 * this.dpr)));
     this.cell = Math.max(1, Math.floor((min - 2 * this.margin) / n));
     const bw = this.cell * this.pic.w;
     const bh = this.cell * this.pic.h;
     this.ox = Math.round((this.W - bw) / 2);
-    this.oy = Math.round((this.H - bh) / 2);
+    this.oy = Math.round((availH - bh) / 2);
     this.gap = (this.margin * 0.52) / this.cell;
   }
 
