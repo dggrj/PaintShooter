@@ -2,7 +2,7 @@ import { app, type Screen } from '../main';
 import { Game } from '../engine/game';
 import type { Picture } from '../engine/types';
 import { deleteCustom, getBest, getWin, hasSave, loadGame, clearGame } from '../storage';
-import { h, modal, thumb } from './dom';
+import { confirmDialog, h, modal, thumb } from './dom';
 import { debugPanel } from './debug';
 
 const TIERS: [string, (p: Picture) => boolean][] = [
@@ -108,11 +108,11 @@ function open(p: Picture, rerender: () => void) {
               {
                 class: 'ghost',
                 onclick: () => {
-                  if (confirm(`Delete “${p.name}”?`)) {
+                  close();
+                  confirmDialog('Delete image?', `“${p.name}” and its progress will be removed from this device.`, 'Delete', () => {
                     deleteCustom(p.id);
-                    close();
                     rerender();
-                  }
+                  });
                 },
               },
               'Delete',

@@ -79,6 +79,7 @@ export function replayScreen(pic: Picture): Screen {
     h('div', { class: 'form' }, h('label', {}, 'Speed', seg<number>([[0.5, '½×'], [1, '1×'], [2, '2×'], [4, '4×']], speed, (v) => (speed = v)))),
     h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, playBtn, h('button', { onclick: () => restart() }, '↺ Restart'), recBtn),
     h('p', { class: 'hint' }, `${win.launches} launches · ${win.shots} shots · ${win.wasted} wasted`),
+    app.embedded ? h('p', { class: 'hint' }, 'Saving the replay as a video works in the installed app, not in this preview page.') : null,
   );
 
   // ------------------------------------------------------------ video export
@@ -88,7 +89,9 @@ export function replayScreen(pic: Picture): Screen {
       if (MediaRecorder.isTypeSupported(m)) return m;
     return null;
   };
-  if (!pickMime()) {
+  if (app.embedded) {
+    recBtn.hidden = true;
+  } else if (!pickMime()) {
     recBtn.setAttribute('disabled', '');
     recBtn.title = 'Video recording is not supported in this browser';
   }

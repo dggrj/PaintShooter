@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "validate": "node scripts/run.mjs scripts/validate-levels.ts",
-    "sheet": "node scripts/run.mjs scripts/contact-sheet.ts"
+    "sheet": "node scripts/run.mjs scripts/contact-sheet.ts",
+    "artifact": "vite build --mode artifact && node scripts/inline-artifact.mjs"
   },
   "devDependencies": {
     "@types/node": "22.19.1",

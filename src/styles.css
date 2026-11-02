@@ -12,6 +12,9 @@
   --radius: 14px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --gutter-l: max(16px, env(safe-area-inset-left, 0px));
+  --gutter-r: max(16px, env(safe-area-inset-right, 0px));
+  --app-height: 100dvh;
   color-scheme: dark;
 }
 
@@ -76,7 +79,7 @@ button.icon {
 .home {
   max-width: 920px;
   margin: 0 auto;
-  padding: calc(16px + var(--safe-top)) 16px calc(32px + var(--safe-bottom));
+  padding: calc(16px + var(--safe-top)) var(--gutter-r) calc(32px + var(--safe-bottom)) var(--gutter-l);
 }
 .home header {
   display: flex;
@@ -176,10 +179,10 @@ button.icon {
 /* ---------------------------------------------------------------- game */
 
 .game {
-  height: 100dvh;
+  height: var(--app-height);
   display: grid;
   grid-template-rows: auto auto 1fr auto;
-  padding: calc(8px + var(--safe-top)) 12px calc(12px + var(--safe-bottom));
+  padding: calc(8px + var(--safe-top)) var(--gutter-r) calc(12px + var(--safe-bottom)) var(--gutter-l);
   max-width: 720px;
   margin: 0 auto;
   gap: 8px;
@@ -474,7 +477,7 @@ button.icon {
 .replay-screen {
   max-width: 560px;
   margin: 0 auto;
-  padding: calc(12px + var(--safe-top)) 16px calc(24px + var(--safe-bottom));
+  padding: calc(12px + var(--safe-top)) var(--gutter-r) calc(24px + var(--safe-bottom)) var(--gutter-l);
   display: grid;
   gap: 14px;
 }
@@ -543,6 +546,24 @@ button.icon {
   z-index: 60;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   animation: fade 0.2s;
+}
+
+/* Embedded as a claude.ai page: the host skeleton already pads :root by the
+   safe-area insets, so drop ours and size the one-screen game to the frame. */
+html.embedded {
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+  --app-height: 100%;
+  height: 100%;
+}
+html.embedded body,
+html.embedded #app {
+  height: 100%;
+}
+html.embedded .home,
+html.embedded .upload-screen,
+html.embedded .replay-screen {
+  min-height: 100%;
 }
 
 @keyframes fade {

@@ -1,7 +1,7 @@
 import { app } from '../main';
 import { saveSettings } from '../storage';
 import type { BurstPreset, ColorMode, TravelMode, TriggerMode } from '../engine/types';
-import { h, modal, seg } from './dom';
+import { confirmDialog, h, modal, seg } from './dom';
 
 export interface DebugHooks {
   /** Called after settings are applied (e.g. restart game). */
@@ -79,12 +79,17 @@ export function debugPanel(hooks: DebugHooks = {}) {
           class: 'ghost',
           style: 'margin-top:8px',
           onclick: () => {
-            if (!confirm('Erase ALL saves, scores, replays and uploaded images?')) return;
-            Object.keys(localStorage)
-              .filter((k) => k.startsWith('ps.') && k !== 'ps.settings' && k !== 'ps.prefs')
-              .forEach((k) => localStorage.removeItem(k));
             close();
-            app.go('/');
+            confirmDialog('Reset all progress?', 'This erases every save, score, replay and uploaded image on this device.', 'Erase everything', () => {
+              try {
+                Object.keys(localStorage)
+                  .filter((k) => k.startsWith('ps.') && k !== 'ps.settings' && k !== 'ps.prefs')
+                  .forEach((k) => localStorage.removeItem(k));
+              } catch {
+                /* storage unavailable */
+              }
+              app.go('/');
+            });
           },
         },
         'Reset all progress',

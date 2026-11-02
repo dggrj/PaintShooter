@@ -29,6 +29,24 @@ export function modal(content: HTMLElement, opts: { dismissable?: boolean; onClo
   return close;
 }
 
+/** In-page confirmation (window.confirm is unavailable in embedded frames). */
+export function confirmDialog(title: string, message: string, okLabel: string, onOk: () => void) {
+  const close = modal(
+    h(
+      'div',
+      {},
+      h('h2', {}, title),
+      h('p', {}, message),
+      h(
+        'div',
+        { class: 'buttons' },
+        h('button', { class: 'primary', onclick: () => (close(), onOk()) }, okLabel),
+        h('button', { onclick: () => close() }, 'Cancel'),
+      ),
+    ),
+  );
+}
+
 export function toast(msg: string, ms = 2200) {
   const t = h('div', { class: 'toast' }, msg);
   document.body.append(t);
