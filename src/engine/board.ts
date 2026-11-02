@@ -146,6 +146,22 @@ export class Board {
     return out;
   }
 
+  /** Would painting `cell` seal anything? (Board is left unchanged.) */
+  wouldSeal(cell: number): boolean {
+    const x = cell % this.w;
+    const y = (cell / this.w) | 0;
+    const saved = [this.fromLeft[y], this.fromRight[y], this.fromTop[x], this.fromBottom[x]];
+    this.painted[cell] = 1;
+    if (x < this.fromLeft[y]) this.fromLeft[y] = x;
+    if (x > this.fromRight[y]) this.fromRight[y] = x;
+    if (y < this.fromTop[x]) this.fromTop[x] = y;
+    if (y > this.fromBottom[x]) this.fromBottom[x] = y;
+    const sealed = this.sealedAfter(cell).length > 0;
+    this.painted[cell] = 0;
+    [this.fromLeft[y], this.fromRight[y], this.fromTop[x], this.fromBottom[x]] = saved;
+    return sealed;
+  }
+
   /** Full scan for sealed cells (used after loading saves / tests). */
   allSealed(): number[] {
     const out: number[] = [];
