@@ -1,6 +1,6 @@
 import { app } from '../main';
 import { saveSettings } from '../storage';
-import type { BurstPreset, ColorMode, TravelMode, TriggerMode } from '../engine/types';
+import type { BurstPreset, ColorMode, SealRule, TravelMode, TriggerMode } from '../engine/types';
 import { confirmDialog, h, modal, seg } from './dom';
 
 export interface DebugHooks {
@@ -26,6 +26,23 @@ export function debugPanel(hooks: DebugHooks = {}) {
     s.fireRate = +rate.value;
     rateLabel.textContent = s.fireRate ? `${s.fireRate}/s` : 'auto';
   };
+  s.stars = [...s.stars] as [number, number, number];
+  const starLabel = h('span', {}, '');
+  const showStars = () => (starLabel.textContent = `★ ${s.stars[0]}%  ★★ ${s.stars[1]}%  ★★★ ${s.stars[2]}%`);
+  showStars();
+  const starInputs = [0, 1, 2].map((i) => {
+    const r = h('input', { type: 'range', min: 50, max: 100, value: s.stars[i], 'aria-label': `${i + 1}-star threshold` }) as HTMLInputElement;
+    r.oninput = () => {
+      s.stars[i] = +r.value;
+      // Keep thresholds in order.
+      for (let j = i + 1; j < 3; j++) if (s.stars[j] < s.stars[i]) s.stars[j] = s.stars[i];
+      for (let j = i - 1; j >= 0; j--) if (s.stars[j] > s.stars[i]) s.stars[j] = s.stars[i];
+      starInputs.forEach((el, k) => (el.value = String(s.stars[k])));
+      showStars();
+    };
+    return r;
+  });
+
   const ghostOp = h('input', { type: 'range', min: 10, max: 90, value: Math.round(p.ghostOpacity * 100) }) as HTMLInputElement;
   ghostOp.oninput = () => (p.ghostOpacity = +ghostOp.value / 100);
 
@@ -41,6 +58,9 @@ export function debugPanel(hooks: DebugHooks = {}) {
       'div',
       { class: 'form' },
       h('h2', {}, 'Playtest settings'),
+      h('label', {}, 'When a pixel gets sealed off', seg<SealRule>([['continue', 'Keep going'], ['fizzle', 'Shot fizzles'], ['gameover', 'Game over']], s.sealRule, (v) => (s.sealRule = v))),
+      h('div', { class: 'hint' }, 'Keep going: the pixel becomes a hole and you are scored by % painted. Shot fizzles: a shot that would seal splats harmlessly. Game over: the original strict rule.'),
+      h('label', {}, h('span', {}, 'Stars: ', starLabel), ...starInputs),
       h('label', {}, 'Colour mode', seg<ColorMode>([['pick', 'Pick'], ['cycle', 'Cycle'], ['random', 'Random']], s.colorMode, (v) => (s.colorMode = v))),
       h('div', { class: 'hint' }, 'Cycle always uses Manual trigger.'),
       h('label', {}, 'Trigger', seg<TriggerMode>([['manual', 'Manual (hold)'], ['limited', 'Limited burst']], s.trigger, (v) => (s.trigger = v))),

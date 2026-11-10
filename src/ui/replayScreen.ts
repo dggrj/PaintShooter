@@ -25,7 +25,7 @@ export function replayScreen(pic: Picture): Screen {
   view.resize();
 
   let speed = 1;
-  let plan: ReplayPlan = planReplay(pic, win.log);
+  let plan: ReplayPlan = planReplay(pic, win.log, win.settings.sealRule ?? 'continue');
   let T = 0;
   let next = 0;
   let playing = true;
@@ -78,7 +78,7 @@ export function replayScreen(pic: Picture): Screen {
     progress,
     h('div', { class: 'form' }, h('label', {}, 'Speed', seg<number>([[0.5, '½×'], [1, '1×'], [2, '2×'], [4, '4×']], speed, (v) => (speed = v)))),
     h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, playBtn, h('button', { onclick: () => restart() }, '↺ Restart'), recBtn),
-    h('p', { class: 'hint' }, `${win.launches} launches · ${win.shots} shots · ${win.wasted} wasted`),
+    h('p', { class: 'hint' }, `${Math.floor(win.pct ?? 100)}% painted · ${win.launches} launches · ${win.shots} shots · ${win.wasted} wasted`),
     app.embedded ? h('p', { class: 'hint' }, 'Saving the replay as a video works in the installed app, not in this preview page.') : null,
   );
 
@@ -148,7 +148,7 @@ export function replayScreen(pic: Picture): Screen {
       let fired = 0;
       while (next < plan.shots.length && plan.shots[next].fireAt <= T) {
         const s = plan.shots[next];
-        view.shoot(s.pos, s.cell, s.color, t);
+        view.shoot(s.pos, s.cell, s.color, t, { fizzled: s.fizzled, sealed: s.sealed });
         lastFire[s.robot] = t;
         robots[s.robot].color = s.color;
         next++;
@@ -190,7 +190,7 @@ export function replayScreen(pic: Picture): Screen {
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,93,143,0.85)';
     ctx.fillText('PaintShooter', VIDEO_SIZE * 0.97, VIDEO_SIZE - VIDEO_SIZE * 0.022);
-    progress.textContent = `${Math.min(100, Math.round((next / Math.max(1, plan.shots.length)) * 100))}% · ${plan.robots} robots`;
+    progress.textContent = `Shot ${next} of ${plan.shots.length} · ${plan.robots} robots`;
     if (ended && recorder && recorder.state === 'recording' && t - endAt > 1.5) recorder.stop();
   };
   raf = requestAnimationFrame(frame);

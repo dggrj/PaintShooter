@@ -100,6 +100,21 @@ export function loseSound() {
   [392, 330, 262, 196].forEach((f, i) => tone(f, t + i * 0.12, 0.3, 'sawtooth', 0.12));
 }
 
+/** A pixel got sealed off: a short low drop. */
+export function thud() {
+  if (muted || !ctx || !master) return;
+  const t = ctx.currentTime;
+  const o = ctx.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(220, t);
+  o.frequency.exponentialRampToValueAtTime(70, t + 0.25);
+  const g = ctx.createGain();
+  env(g, t, 0.35, 0.3);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + 0.35);
+}
+
 export function click() {
   if (muted || !ctx) return;
   tone(880, ctx.currentTime, 0.04, 'square', 0.05);

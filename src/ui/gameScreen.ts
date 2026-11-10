@@ -2,11 +2,11 @@ import { app, type Screen } from '../main';
 import { Game, type GameStatus, type ShotEvent } from '../engine/game';
 import { laneAt } from '../engine/gun';
 import { ringSolve } from '../engine/solver';
-import type { Corner, Picture, ShotRecord } from '../engine/types';
+import { starsFor, type Corner, type Picture, type ShotRecord } from '../engine/types';
 import { BoardView, type DrawState } from '../render/boardView';
-import { buzz, click, loseSound, puff, splat, winJingle } from '../audio';
-import { clearGame, getBest, loadGame, recordBest, saveGame, setWin } from '../storage';
-import { h, modal } from './dom';
+import { buzz, click, loseSound, puff, splat, thud, winJingle } from '../audio';
+import { clearGame, getBest, getWin, loadGame, recordBest, saveGame, setWin } from '../storage';
+import { confirmDialog, h, modal, toast } from './dom';
 import { debugPanel } from './debug';
 import { LEVELS } from '../levels';
 
@@ -32,6 +32,7 @@ export function gameScreen(pic: Picture): Screen {
   const btnMute = h('button', { class: 'icon', title: 'Sound' });
   const btnUndo = h('button', { class: 'icon', title: 'Undo last launch (debug)' }, '⤺');
   const btnDebug = h('button', { class: 'icon', title: 'Playtest settings' }, '⚙');
+  const btnFinish = h('button', { class: 'icon', title: 'Finish and score this round' }, '🏁');
 
   const el = h(
     'div',
@@ -42,6 +43,7 @@ export function gameScreen(pic: Picture): Screen {
       h('button', { class: 'icon', title: 'Back', onclick: () => app.go('/') }, '←'),
       h('div', { class: 'title' }, pic.name),
       app.prefs.allowUndo && app.prefs.debug ? btnUndo : null,
+      btnFinish,
       btnGhost,
       btnMute,
       h('button', { class: 'icon', title: 'Restart', onclick: () => confirmRestart() }, '↻'),
@@ -55,7 +57,7 @@ export function gameScreen(pic: Picture): Screen {
   const view = new BoardView(canvas, pic);
   view.ghost = app.prefs.ghost;
   view.ghostOpacity = app.prefs.ghostOpacity;
-  view.resetPaint(game.board.painted);
+  view.resetPaint(game.board.painted, game.board.holes);
 
   // ------------------------------------------------------------ game wiring
   let lastShotAt = -1;
@@ -69,13 +71,31 @@ export function gameScreen(pic: Picture): Screen {
 
   const now = () => performance.now() / 1000;
 
+  // One-time explanations the first time each thing happens in a round.
+  let toldHole = false;
+  let toldFizzle = false;
+
   const onShot = (e: ShotEvent) => {
-    view.shoot(e.pos, e.cell, e.color, now());
+    view.shoot(e.pos, e.cell, e.color, now(), { fizzled: e.fizzled, sealed: e.sealed });
     lastShotAt = now();
     if (e.cell >= 0) {
       splat(e.color / Math.max(1, pic.palette.length - 1));
       buzz(6);
     } else puff();
+    if (e.sealed.length && game.settings.sealRule === 'continue') {
+      setTimeout(() => {
+        thud();
+        buzz(30);
+      }, 120);
+      if (!toldHole) {
+        toldHole = true;
+        toast(e.sealed.length > 1 ? `${e.sealed.length} pixels got sealed off. They stay blank; keep going!` : 'A pixel got sealed off. It stays blank; keep going!', 3200);
+      }
+    }
+    if (e.fizzled >= 0 && !toldFizzle) {
+      toldFizzle = true;
+      toast('Blocked! That shot would have sealed a pixel, so it splatted.', 3200);
+    }
   };
 
   const attach = () => {
@@ -104,15 +124,16 @@ export function gameScreen(pic: Picture): Screen {
     if (endHandled || s === 'playing') return;
     endHandled = true;
     clearGame(pic.id);
-    if (s === 'won') {
-      const score = { launches: game.launches, shots: game.shots, wasted: game.wasted };
+    if (s === 'won' || s === 'finished') {
+      const pct = Math.floor(game.percent * 10) / 10;
+      const score = { launches: game.launches, shots: game.shots, wasted: game.wasted, pct };
       const newBest = !autoplay && recordBest(pic.id, score);
-      setWin(pic.id, { settings: { ...game.settings }, log: game.log.slice(), ...score, at: Date.now() });
+      if (newBest || autoplay || !getWin(pic.id)) setWin(pic.id, { settings: { ...game.settings }, log: game.log.slice(), ...score, at: Date.now() });
       setTimeout(() => {
-        winJingle();
+        if (starsFor(pct, game.settings.stars) > 0) winJingle();
         buzz(40);
-        showWin(newBest);
-      }, 700);
+        showResult(newBest);
+      }, 900);
     } else {
       setTimeout(() => {
         loseSound();
@@ -128,8 +149,15 @@ export function gameScreen(pic: Picture): Screen {
     endHandled = false;
     autoplay = null;
     attach();
+    toldHole = toldFizzle = false;
     view.resetPaint();
     renderHud();
+  };
+
+  const confirmFinish = () => {
+    if (game.status !== 'playing' || game.shots === 0) return;
+    const pct = Math.floor(game.percent);
+    confirmDialog('Finish this round?', `You'll be scored on what's painted so far: ${pct}%.`, 'Finish', () => game.finish());
   };
 
   const confirmRestart = () => {
@@ -145,28 +173,47 @@ export function gameScreen(pic: Picture): Screen {
     );
   };
 
-  const showWin = (newBest: boolean) => {
+  const starRow = (n: number) => h('div', { class: 'stars', 'aria-label': `${n} of 3 stars` }, '★'.repeat(n) + '☆'.repeat(3 - n));
+
+  const showResult = (newBest: boolean) => {
     const best = getBest(pic.id);
     const idx = LEVELS.findIndex((l) => l.id === pic.id);
     const next = idx >= 0 ? LEVELS[idx + 1] : undefined;
+    const pct = Math.floor(game.percent * 10) / 10;
+    const stars = starsFor(pct, game.settings.stars);
+    const perfect = game.board.remaining === 0;
+    const title = perfect ? '🎨 Masterpiece!' : stars >= 2 ? 'So close!' : stars === 1 ? 'Nicely painted' : 'Round over';
+    const why = perfect
+      ? `${pic.name} is complete.`
+      : game.board.reachableLeft === 0
+        ? 'Every pixel left was sealed off, so the round ended.'
+        : game.settings.sealRule === 'fizzle' && !game.hasSafeMove()
+          ? 'No safe shots were left, so the round ended.'
+          : 'You finished the round early.';
+    const bestPct = best?.pct ?? 100;
     const close = modal(
       h(
         'div',
         {},
-        h('h2', {}, '🎨 Masterpiece!'),
-        h('p', {}, `${pic.name} is complete.`),
+        h('h2', {}, title),
+        h('p', {}, why),
+        h('div', { class: 'bigpct' }, `${Math.floor(pct)}%`),
+        starRow(stars),
         h(
           'div',
           { class: 'scoreline' },
           h('div', {}, h('b', {}, String(game.launches)), h('span', {}, 'launches')),
-          h('div', {}, h('b', {}, String(game.shots)), h('span', {}, 'shots')),
+          game.settings.sealRule === 'continue'
+            ? h('div', {}, h('b', {}, String(game.board.holeCount)), h('span', {}, 'sealed off'))
+            : h('div', {}, h('b', {}, String(game.shots)), h('span', {}, 'shots')),
           h('div', {}, h('b', {}, String(game.wasted)), h('span', {}, 'wasted')),
         ),
-        best ? h('div', { class: 'best' }, newBest ? '★ New best!' : `Best: ${best.launches} launches, ${best.wasted} wasted`) : null,
+        best ? h('div', { class: 'best' }, newBest ? '★ New best!' : `Best: ${Math.floor(bestPct)}% in ${best.launches} launches`) : null,
         h(
           'div',
           { class: 'buttons' },
           h('button', { class: 'primary', onclick: () => (close(), app.go('/replay/' + encodeURIComponent(pic.id))) }, '▶ Watch replay'),
+          !perfect ? h('button', { onclick: () => (close(), restart()) }, 'Try again') : null,
           next ? h('button', { onclick: () => (close(), app.go('/play/' + encodeURIComponent(next.id))) }, 'Next image') : null,
           h('button', { class: 'ghost', onclick: () => (close(), app.go('/')) }, 'Menu'),
         ),
@@ -198,7 +245,7 @@ export function gameScreen(pic: Picture): Screen {
   const doUndo = () => {
     if (game.undo()) {
       endHandled = false;
-      view.resetPaint(game.board.painted);
+      view.resetPaint(game.board.painted, game.board.holes);
       renderHud();
       scheduleSave();
     }
@@ -211,10 +258,12 @@ export function gameScreen(pic: Picture): Screen {
     const s = game.settings;
     stats.replaceChildren(
       h('span', {}, 'Launches ', h('b', {}, String(game.launches))),
-      h('span', {}, 'Shots ', h('b', {}, String(game.shots))),
+      s.sealRule === 'continue' ? h('span', {}, 'Sealed ', h('b', {}, String(game.board.holeCount))) : h('span', {}, 'Shots ', h('b', {}, String(game.shots))),
       h('span', {}, 'Wasted ', h('b', {}, String(game.wasted))),
       h('span', {}, h('b', {}, `${pct}%`)),
     );
+    btnFinish.hidden = s.sealRule === 'gameover';
+    btnFinish.disabled = game.status !== 'playing' || game.shots === 0 || game.launchActive;
 
     const cur = game.currentColor;
     const rem = game.board.remainingByColor;
@@ -351,6 +400,7 @@ export function gameScreen(pic: Picture): Screen {
     renderHud();
   };
   btnUndo.onclick = doUndo;
+  btnFinish.onclick = confirmFinish;
   btnDebug.onclick = () =>
     debugPanel({
       onApply: () => {
@@ -390,7 +440,7 @@ export function gameScreen(pic: Picture): Screen {
         const s = autoplay[autoIdx++];
         const ev = game.applyShot(s.pos, s.color);
         game.launches = 1;
-        view.shoot(ev.pos, ev.cell, ev.color, t);
+        view.shoot(ev.pos, ev.cell, ev.color, t, { fizzled: ev.fizzled, sealed: ev.sealed });
         if (k === 0) splat(0.5);
       }
       renderHud();

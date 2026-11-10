@@ -11,6 +11,10 @@ interface Projectile {
   dur: number;
   color: number;
   cell: number;
+  /** Splat harmlessly on `cell` instead of painting it. */
+  fizzle?: boolean;
+  /** Pixels that become holes when this shot lands. */
+  holes?: number[];
 }
 interface Particle {
   x: number;
@@ -21,10 +25,12 @@ interface Particle {
   life: number;
   color: number;
   size: number;
+  grey?: boolean;
 }
 interface Flash {
   cell: number;
   t0: number;
+  fizzle?: boolean;
 }
 
 export interface Bot {
@@ -85,6 +91,8 @@ export class BoardView {
   private projectiles: Projectile[] = [];
   private particles: Particle[] = [];
   private flashes: Flash[] = [];
+  /** Sealed-off pixels (cell -> time they appeared, for the pulse). */
+  private holes = new Map<number, number>();
 
   constructor(canvas: HTMLCanvasElement, pic: Picture) {
     this.canvas = canvas;
@@ -167,9 +175,11 @@ export class BoardView {
 
   // ------------------------------------------------------------ paint layer
 
-  resetPaint(painted?: Uint8Array) {
+  resetPaint(painted?: Uint8Array, holes?: Uint8Array) {
     this.paintData.data.fill(0);
     if (painted) for (let i = 0; i < painted.length; i++) if (painted[i]) this.setPixel(i);
+    this.holes.clear();
+    if (holes) for (let i = 0; i < holes.length; i++) if (holes[i]) this.holes.set(i, -Infinity);
     this.projectiles = [];
     this.particles = [];
     this.flashes = [];
@@ -182,10 +192,16 @@ export class BoardView {
     this.paintDirty = true;
   }
 
-  /** Launch a projectile from perimeter `pos` to `cell` (or a miss). */
-  shoot(pos: number, cell: number, color: number, now: number) {
+  /**
+   * Launch a projectile from perimeter `pos` to `cell` (or a miss). `fizzled`
+   * is a cell the shot splats on without painting; `sealed` are pixels that
+   * turn into holes when it lands.
+   */
+  shoot(pos: number, cell: number, color: number, now: number, fx: { fizzled?: number; sealed?: number[] } = {}) {
     const { w, h } = this.pic;
     const p = trackPoint(pos, w, h, this.gap);
+    const fizzle = cell < 0 && fx.fizzled !== undefined && fx.fizzled >= 0;
+    if (fizzle) cell = fx.fizzled!;
     let x1: number;
     let y1: number;
     if (cell >= 0) {
@@ -199,7 +215,7 @@ export class BoardView {
     const dist = Math.hypot(x1 - p.x, y1 - p.y);
     const n = Math.max(w, h);
     const dur = cell >= 0 ? 0.07 + 0.16 * Math.min(1, dist / n) : 0.08;
-    this.projectiles.push({ x0: p.x, y0: p.y, x1, y1, t0: now, dur, color, cell });
+    this.projectiles.push({ x0: p.x, y0: p.y, x1, y1, t0: now, dur, color, cell: fizzle ? -1 : cell, fizzle, holes: fx.sealed?.length ? fx.sealed : undefined });
     if (this.projectiles.length > 400) this.land(this.projectiles.shift()!, now);
   }
 
@@ -213,13 +229,22 @@ export class BoardView {
       this.setPixel(p.cell);
       if (this.flashes.length < 200) this.flashes.push({ cell: p.cell, t0: now });
     }
-    const count = p.cell >= 0 ? 5 : 2;
+    if (p.fizzle) {
+      const cell = Math.floor(p.y1) * this.pic.w + Math.floor(p.x1);
+      if (this.flashes.length < 200) this.flashes.push({ cell, t0: now, fizzle: true });
+    }
+    if (p.holes) for (const c of p.holes) this.holes.set(c, now);
+    const count = p.cell >= 0 ? 5 : p.fizzle ? 6 : 2;
     if (this.particles.length < 500)
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
         const s = 2 + Math.random() * 5;
-        this.particles.push({ x: p.x1, y: p.y1, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t0: now, life: 0.25 + Math.random() * 0.2, color: p.color, size: 0.18 + Math.random() * 0.22 });
+        this.particles.push({ x: p.x1, y: p.y1, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t0: now, life: 0.25 + Math.random() * 0.2, color: p.color, size: 0.18 + Math.random() * 0.22, grey: p.fizzle });
       }
+  }
+
+  get holeCount(): number {
+    return this.holes.size;
   }
 
   get busy(): boolean {
@@ -309,6 +334,15 @@ export class BoardView {
       fl.push(f);
       const x = f.cell % w;
       const y = Math.floor(f.cell / w);
+      if (f.fizzle) {
+        // Harmless splat: a grey ring that bursts outward over the pixel it spared.
+        ctx.strokeStyle = `rgba(200,195,220,${0.9 * (1 - t)})`;
+        ctx.lineWidth = Math.max(1.5, cell * 0.15);
+        ctx.beginPath();
+        ctx.arc(this.sx(x + 0.5), this.sy(y + 0.5), cell * (0.35 + 0.6 * t), 0, Math.PI * 2);
+        ctx.stroke();
+        continue;
+      }
       const grow = cell * 0.45 * (1 - t);
       ctx.fillStyle = this.css[pic.pixels[f.cell]];
       ctx.fillRect(this.sx(x) - grow / 2, this.sy(y) - grow / 2, cell + grow, cell + grow);
@@ -316,6 +350,38 @@ export class BoardView {
       ctx.fillRect(this.sx(x), this.sy(y), cell, cell);
     }
     this.flashes = fl;
+
+    // Holes: pixels sealed off for good (the 'continue' rule)
+    if (this.holes.size) {
+      const lw = Math.max(1, cell * 0.12);
+      for (const [c, t0] of this.holes) {
+        const x = this.sx(c % w);
+        const y = this.sy(Math.floor(c / w));
+        ctx.fillStyle = '#07060b';
+        ctx.fillRect(x, y, cell, cell);
+        if (cell >= 5 * this.dpr) {
+          ctx.strokeStyle = '#5a4f78';
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.moveTo(x + cell * 0.28, y + cell * 0.28);
+          ctx.lineTo(x + cell * 0.72, y + cell * 0.72);
+          ctx.moveTo(x + cell * 0.72, y + cell * 0.28);
+          ctx.lineTo(x + cell * 0.28, y + cell * 0.72);
+          ctx.stroke();
+        }
+        const age = now - t0;
+        if (age < 0.9) {
+          const u = age / 0.9;
+          ctx.strokeStyle = `rgba(255,92,92,${1 - u})`;
+          ctx.lineWidth = this.dpr * 2;
+          ctx.beginPath();
+          ctx.arc(x + cell / 2, y + cell / 2, cell * (0.7 + 2.2 * u), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255,92,92,${0.55 * (1 - u)})`;
+          ctx.fillRect(x, y, cell, cell);
+        }
+      }
+    }
 
     // Debug overlays
     if (st.danger)
@@ -383,7 +449,7 @@ export class BoardView {
       const x = p.x + p.vx * dt;
       const y = p.y + p.vy * dt;
       ctx.globalAlpha = 1 - t;
-      ctx.fillStyle = this.css[p.color];
+      ctx.fillStyle = p.grey ? '#c8c3dc' : this.css[p.color];
       const s = Math.max(1.5 * this.dpr, p.size * cell);
       ctx.fillRect(this.sx(x) - s / 2, this.sy(y) - s / 2, s, s);
     }

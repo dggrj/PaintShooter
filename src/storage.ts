@@ -27,6 +27,18 @@ export interface BestScore {
   launches: number;
   shots: number;
   wasted: number;
+  /** % of the picture painted (older records: 100). */
+  pct?: number;
+}
+
+/** Is score `a` better than `b`? Completion first, then launches, then waste. */
+export function isBetter(a: BestScore, b: BestScore | null): boolean {
+  if (!b) return true;
+  const ap = a.pct ?? 100;
+  const bp = b.pct ?? 100;
+  if (ap !== bp) return ap > bp;
+  if (a.launches !== b.launches) return a.launches < b.launches;
+  return a.wasted < b.wasted;
 }
 
 export interface WinRecord {
@@ -35,6 +47,7 @@ export interface WinRecord {
   launches: number;
   shots: number;
   wasted: number;
+  pct?: number;
   at: number;
 }
 
@@ -141,8 +154,7 @@ export function getBest(id: string): BestScore | null {
 }
 /** Returns true if this is a new best. */
 export function recordBest(id: string, s: BestScore): boolean {
-  const cur = getBest(id);
-  const better = !cur || s.launches < cur.launches || (s.launches === cur.launches && s.wasted < cur.wasted);
+  const better = isBetter(s, getBest(id));
   if (better) set('best.' + id, s);
   return better;
 }

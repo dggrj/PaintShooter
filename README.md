@@ -12,7 +12,7 @@ Finished pictures can be replayed at speed as a **team of paintball robots** and
   - bottom edge: fires up columns
   - left edge: fires right into rows
 - **Innermost match.** A shot flies over empty pixels until it hits paint. Among the pixels it can reach whose target colour matches the gun's colour, it lands on the one **nearest the centre**. If none match, the shot is wasted. Every pixel painted is therefore correct.
-- **Sealed = lost.** If an empty pixel ends up with paint on all four sides (left, right, above and below it, anywhere along its row and column), no shot can ever reach it. The game is lost.
+- **Sealed pixels.** If an empty pixel ends up with paint on all four sides (left, right, above and below it, anywhere along its row and column), no shot can ever reach it. By default it becomes a **hole** and play continues. The round ends when only holes are left, or when you tap 🏁 Finish. You're scored on the **% of the picture painted**: ★ at 70%, ★★ at 90%, ★★★ at 100%.
 
 ### Modes (playtest switches in the debug menu)
 
@@ -20,9 +20,21 @@ Finished pictures can be replayed at speed as a **team of paintball robots** and
 |---|---|
 | Trigger | **Manual**: fires while FIRE is held. **Limited**: each launch fires a fixed burst (one edge, half a lap, a full lap, or a custom size) and can't be stopped. |
 | Colour | **Pick**: tap a swatch. **Cycle**: the colour steps through the palette after each launch (Manual only). **Random**: a Tetris-style queue that shows the next two colours. |
+| Sealing | **Keep going** (default): sealed pixels become holes and you're scored by % painted. **Shot fizzles**: a shot that would seal splats harmlessly instead. **Game over**: the original strict rule. |
+| Stars | Thresholds for ★/★★/★★★ (default 70 / 90 / 100%). |
 | Travel | **Coast** (default): once launched, the gun keeps circling and fires only while held, so timing matters. **Pure**: the gun moves only while firing, always starts from the corner, and fires every lane it passes. |
 
 **Playtest finding:** in **Coast**, every image is provably solvable. Paint ring by ring, innermost first, each pixel from its nearest edge. A pixel's path to its nearest edge crosses only shallower pixels, and a shot down that lane can only land in the same ring. In **Pure**, the forced shots in the first lanes are brutal. A greedy solver and a beam-search solver both failed to finish any starter image in Pure mode (`npm run validate` prints how far they got). It's kept as a toggle so you can judge it by feel.
+
+**Scoring calibration** (simulated players on 8 starters, Keep going rule):
+
+| Player | Typical score |
+|---|---|
+| Random holds | 41–62% |
+| Knows the inside-out strategy, timing off by a lane | 75–93% |
+| Strategy plus perfect timing | 100% |
+
+Shot fizzles scored lower for the same players (36–87%), because blocked pixels accumulate and the board stalls.
 
 ### Debug menu
 

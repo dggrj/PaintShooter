@@ -1,4 +1,4 @@
-import type { Lane, Picture } from './types';
+import type { Lane, Picture, SealRule } from './types';
 
 /**
  * Board state + the core rules.
@@ -18,6 +18,9 @@ export class Board {
   readonly painted: Uint8Array;
   remaining: number;
   readonly remainingByColor: number[];
+  /** Empty pixels that can never be reached again (only under the 'continue' rule). */
+  readonly holes: Uint8Array;
+  holeCount = 0;
 
   /** x of first painted cell scanning from the left, per row (w if none). */
   readonly fromLeft: Int32Array;
@@ -35,6 +38,7 @@ export class Board {
     this.colors = pic.palette.length;
     this.painted = new Uint8Array(this.w * this.h);
     this.remaining = this.w * this.h;
+    this.holes = new Uint8Array(this.w * this.h);
     this.remainingByColor = new Array(this.colors).fill(0);
     for (const c of this.target) this.remainingByColor[c]++;
     this.fromLeft = new Int32Array(this.h).fill(this.w);
@@ -156,10 +160,33 @@ export class Board {
     if (x > this.fromRight[y]) this.fromRight[y] = x;
     if (y < this.fromTop[x]) this.fromTop[x] = y;
     if (y > this.fromBottom[x]) this.fromBottom[x] = y;
-    const sealed = this.sealedAfter(cell).length > 0;
+    const sealed = this.sealedAfter(cell).some((c) => !this.holes[c]);
     this.painted[cell] = 0;
     [this.fromLeft[y], this.fromRight[y], this.fromTop[x], this.fromBottom[x]] = saved;
     return sealed;
+  }
+
+  /** Mark cells as holes; returns the ones that weren't holes already. */
+  markHoles(cells: number[]): number[] {
+    const fresh: number[] = [];
+    for (const c of cells)
+      if (!this.holes[c]) {
+        this.holes[c] = 1;
+        this.holeCount++;
+        fresh.push(c);
+      }
+    return fresh;
+  }
+
+  /** Empty pixels that some shot could still reach. */
+  get reachableLeft(): number {
+    return this.remaining - this.holeCount;
+  }
+
+  /** Percentage of the picture painted (0–100). */
+  get percent(): number {
+    const total = this.w * this.h;
+    return ((total - this.remaining) / total) * 100;
   }
 
   /** Full scan for sealed cells (used after loading saves / tests). */
@@ -181,6 +208,8 @@ export class Board {
       target: this.target,
       colors: this.colors,
       painted: this.painted.slice(),
+      holes: this.holes.slice(),
+      holeCount: this.holeCount,
       remaining: this.remaining,
       remainingByColor: this.remainingByColor.slice(),
       fromLeft: this.fromLeft.slice(),
@@ -190,4 +219,24 @@ export class Board {
     });
     return b;
   }
+}
+
+export interface ShotResult {
+  /** Cell painted, or -1. */
+  cell: number;
+  /** Cell the shot would have hit but splatted harmlessly on ('fizzle' rule), or -1. */
+  fizzled: number;
+  /** Pixels newly sealed off by this shot. */
+  sealed: number[];
+}
+
+/** Resolve one shot under a sealing rule, mutating the board. */
+export function resolveShot(board: Board, lane: Lane, color: number, rule: SealRule): ShotResult {
+  const target = board.landing(lane, color);
+  if (target < 0) return { cell: -1, fizzled: -1, sealed: [] };
+  if (rule === 'fizzle' && board.wouldSeal(target)) return { cell: -1, fizzled: target, sealed: [] };
+  board.paint(target);
+  const sealed = board.sealedAfter(target).filter((c) => !board.holes[c]);
+  if (rule === 'continue') board.markHoles(sealed);
+  return { cell: target, fizzled: -1, sealed };
 }

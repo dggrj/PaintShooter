@@ -1,10 +1,14 @@
-import { Board } from '../engine/board';
+import { Board, resolveShot } from '../engine/board';
 import { laneAt, perimeterLength } from '../engine/gun';
-import type { Picture, ShotRecord } from '../engine/types';
+import type { Picture, SealRule, ShotRecord } from '../engine/types';
 
 export interface ScheduledShot {
   pos: number;
   cell: number;
+  /** Cell the shot splatted on harmlessly, or -1. */
+  fizzled: number;
+  /** Pixels this shot sealed off (they show as holes). */
+  sealed: number[];
   color: number;
   robot: number;
   /** When the robot starts moving toward this lane (s). */
@@ -30,7 +34,7 @@ export const TEAM_TINTS = ['#ffd6e0', '#c8f7dc', '#d6e4ff', '#fff1b8', '#e9d5ff'
  * share the work, each taking the next shot it can reach soonest, so the
  * picture blooms from the inside out while robots zip around the track.
  */
-export function planReplay(pic: Picture, log: ShotRecord[], duration?: number): ReplayPlan {
+export function planReplay(pic: Picture, log: ShotRecord[], rule: SealRule = 'continue', duration?: number): ReplayPlan {
   const { w, h } = pic;
   const P = perimeterLength(w, h);
   const n = Math.max(w, h);
@@ -49,8 +53,7 @@ export function planReplay(pic: Picture, log: ShotRecord[], duration?: number): 
   const shots: ScheduledShot[] = [];
   log.forEach((s, i) => {
     const lane = laneAt(s.pos, w, h);
-    const cell = board.landing(lane, s.color);
-    if (cell >= 0) board.paint(cell);
+    const { cell, fizzled, sealed } = resolveShot(board, lane, s.color, rule);
     const fireAt = (i + 1) * dt;
     // Pick the robot that can get there with least travel, preferring free ones.
     let best = 0;
@@ -68,7 +71,7 @@ export function planReplay(pic: Picture, log: ShotRecord[], duration?: number): 
     const from = rPos[best];
     const to = from + circDelta(from, s.pos, P);
     const moveAt = Math.min(fireAt, Math.max(rFree[best] - cooldown * 0.5, fireAt - cooldown));
-    shots.push({ pos: s.pos, cell, color: s.color, robot: best, moveAt, fireAt, from, to });
+    shots.push({ pos: s.pos, cell, fizzled, sealed, color: s.color, robot: best, moveAt, fireAt, from, to });
     rPos[best] = to;
     rFree[best] = fireAt + cooldown;
   });

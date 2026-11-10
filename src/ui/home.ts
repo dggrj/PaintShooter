@@ -1,6 +1,6 @@
 import { app, type Screen } from '../main';
 import { Game } from '../engine/game';
-import type { Picture } from '../engine/types';
+import { starsFor, type Picture } from '../engine/types';
 import { deleteCustom, getBest, getWin, hasSave, loadGame, clearGame } from '../storage';
 import { confirmDialog, h, modal, thumb } from './dom';
 import { debugPanel } from './debug';
@@ -73,8 +73,16 @@ function card(p: Picture, rerender: () => void): HTMLElement {
     }
   }
   const c = thumb(p, painted);
-  const badge = saved ? h('span', { class: 'badge resume' }, 'Resume') : best ? h('span', { class: 'badge' }, '✓') : null;
-  const meta = best ? `Best: ${best.launches} launches` : `${p.w}×${p.h} · ${p.palette.length} colors`;
+  const bestPct = best ? Math.floor(best.pct ?? 100) : 0;
+  const stars = best ? starsFor(best.pct ?? 100, app.settings.stars) : 0;
+  const badge = saved
+    ? h('span', { class: 'badge resume' }, 'Resume')
+    : best
+      ? bestPct >= 100
+        ? h('span', { class: 'badge' }, '★★★ 100%')
+        : h('span', { class: 'badge stars-badge' }, `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} ${bestPct}%`)
+      : null;
+  const meta = best ? `Best: ${bestPct}% · ${best.launches} launches` : `${p.w}×${p.h} · ${p.palette.length} colors`;
   return h('button', { class: 'card', onclick: () => open(p, rerender) }, c, badge, h('div', { class: 'name' }, p.name), h('div', { class: 'meta' }, meta));
 }
 
@@ -91,7 +99,7 @@ function open(p: Picture, rerender: () => void) {
       'div',
       {},
       h('h2', {}, p.name),
-      h('p', {}, `${p.w}×${p.h} · ${p.palette.length} colors${best ? ` · best ${best.launches} launches, ${best.wasted} wasted` : ''}`),
+      h('p', {}, `${p.w}×${p.h} · ${p.palette.length} colors${best ? ` · best ${Math.floor(best.pct ?? 100)}% in ${best.launches} launches` : ''}`),
       h(
         'div',
         { class: 'buttons' },

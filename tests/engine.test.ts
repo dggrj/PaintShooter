@@ -159,7 +159,7 @@ describe('game', () => {
   it('loses when a cell is sealed', () => {
     // 3x3 all A: pure fire from tl hits col0,col1,col2,row0,... centre gets sealed? Use explicit shots.
     const q = pic(['BAB', 'AAA', 'BAB']);
-    const g = new Game(q, DEFAULT_SETTINGS, 1);
+    const g = new Game(q, { ...DEFAULT_SETTINGS, sealRule: 'gameover' }, 1);
     // Paint the four edge-middles (A) without painting the centre first.
     g.applyShot(0, 0); // col0 from top: A at row1 (centre of column)
     expect(g.board.painted[3]).toBe(1);

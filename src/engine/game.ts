@@ -1,9 +1,14 @@
-import { Board } from './board';
+import { Board, resolveShot } from './board';
 import { autoFireRate, cornerOffset, laneAt, perimeterLength } from './gun';
 import { Rng, randomSeed } from './rng';
-import type { Corner, GameSettings, Lane, Picture, ShotRecord } from './types';
+import { DEFAULT_SETTINGS, type Corner, type GameSettings, type Lane, type Picture, type ShotRecord } from './types';
 
-export type GameStatus = 'playing' | 'won' | 'lost';
+/**
+ * playing: in progress. won: 100% painted. lost: sealed under the 'gameover'
+ * rule. finished: the round ended below 100% (nothing reachable is left, no
+ * safe shot remains, or the player chose to finish).
+ */
+export type GameStatus = 'playing' | 'won' | 'lost' | 'finished';
 
 export interface ShotEvent {
   pos: number;
@@ -11,6 +16,9 @@ export interface ShotEvent {
   color: number;
   /** Landed cell index, or -1 for a miss. */
   cell: number;
+  /** Cell the shot splatted on harmlessly ('fizzle' rule), or -1. */
+  fizzled: number;
+  /** Pixels newly sealed off by this shot. */
   sealed: number[];
 }
 
@@ -87,7 +95,7 @@ export class Game {
   constructor(pic: Picture, settings: GameSettings, seed = randomSeed()) {
     this.pic = pic;
     this.board = new Board(pic);
-    this.settings = { ...settings };
+    this.settings = { ...DEFAULT_SETTINGS, ...settings };
     if (this.settings.colorMode === 'cycle') this.settings.trigger = 'manual';
     this.P = perimeterLength(pic.w, pic.h);
     this.rate = this.settings.fireRate > 0 ? this.settings.fireRate : autoFireRate(pic.w, pic.h);
@@ -255,6 +263,7 @@ export class Game {
     this.launchActive = false;
     this.burstLeft = 0;
     if (this.status === 'playing') this.advanceColor();
+    if (this.status === 'playing' && this.settings.sealRule === 'fizzle' && !this.hasSafeMove()) this.end('finished');
     if (this.settings.travel === 'pure') {
       this.gunPos = cornerOffset(this.corner, this.pic.w, this.pic.h);
       this.lastStep = -Infinity;
@@ -339,23 +348,54 @@ export class Game {
   /** Apply one shot to the board, update stats/log/status. */
   applyShot(pos: number, color: number): ShotEvent {
     const lane = laneAt(pos, this.pic.w, this.pic.h);
-    const cell = this.board.landing(lane, color);
+    const rule = this.settings.sealRule;
+    const { cell, fizzled, sealed } = resolveShot(this.board, lane, color, rule);
     this.shots++;
     this.log.push({ pos, color });
-    let sealed: number[] = [];
-    if (cell < 0) {
-      this.wasted++;
-    } else {
-      this.board.paint(cell);
-      sealed = this.board.sealedAfter(cell);
-      if (sealed.length) {
-        this.status = 'lost';
-        this.sealed = sealed;
-      } else if (this.board.remaining === 0) {
-        this.status = 'won';
+    if (cell < 0) this.wasted++;
+    if (sealed.length && rule === 'gameover') {
+      this.status = 'lost';
+      this.sealed = sealed;
+    } else if (this.board.remaining === 0) {
+      this.status = 'won';
+    } else if (rule === 'continue' && this.board.reachableLeft === 0) {
+      // Every pixel left is a hole: nothing more can be painted.
+      this.status = 'finished';
+    }
+    return { pos, lane, color, cell, fizzled, sealed };
+  }
+
+  /** Completion percentage (0–100). */
+  get percent(): number {
+    return this.board.percent;
+  }
+
+  /** Is there any lane + colour whose shot would paint without sealing? */
+  hasSafeMove(): boolean {
+    const b = this.board;
+    for (let c = 0; c < b.colors; c++) {
+      if (b.remainingByColor[c] <= 0) continue;
+      for (let pos = 0; pos < this.P; pos++) {
+        const cell = b.landing(laneAt(pos, this.pic.w, this.pic.h), c);
+        if (cell >= 0 && !b.wouldSeal(cell)) return true;
       }
     }
-    return { pos, lane, color, cell, sealed };
+    return false;
+  }
+
+  /** End the round now and score what's painted (not under 'gameover'). */
+  finish() {
+    if (this.status !== 'playing' || this.settings.sealRule === 'gameover') return;
+    this.held = false;
+    this.launchActive = false;
+    this.end(this.board.remaining === 0 ? 'won' : 'finished');
+  }
+
+  private end(s: GameStatus) {
+    this.status = s;
+    this.launchActive = false;
+    for (const l of this.listeners) l.status?.(s);
+    this.emitChange();
   }
 
   // ---------------------------------------------------------------- saves
